@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle de Marmitas</title>
+  <style>
+    body{font-family:system-ui,Arial; margin:0; background:#f6f6f6; color:#111}
+    header{background:#111; color:#fff; padding:14px 16px; font-weight:700}
+    main{padding:16px; max-width:920px; margin:0 auto}
+    .card{background:#fff; border-radius:14px; padding:14px; box-shadow:0 6px 20px rgba(0,0,0,.06); margin-bottom:12px}
+    .row{display:flex; gap:10px; flex-wrap:wrap}
+    label{font-size:12px; opacity:.8; display:block; margin-bottom:4px}
+    input, button, select{font:inherit}
+    input, select{width:100%; padding:10px 12px; border-radius:10px; border:1px solid #ddd; background:#fff;}
+    button{border:0; border-radius:12px; padding:10px 12px; background:#111; color:#fff; cursor:pointer;}
+    button.secondary{background:#e9e9e9; color:#111}
+    button.danger{background:#b00020}
+    button:disabled{opacity:.5; cursor:not-allowed}
+    .grow{flex:1 1 220px}
+    .small{flex:1 1 120px}
+    .muted{opacity:.7}
+    .list{margin:0; padding:0; list-style:none}
+    .item{display:flex; justify-content:space-between; align-items:center; border-top:1px solid #eee; padding:10px 2px; gap:10px;}
+    .item:first-child{border-top:0}
+    .pill{font-size:12px; padding:4px 10px; border-radius:999px; background:#efefef}
+    .ok{background:#d7f7df}
+    .right{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+    .hint{font-size:12px; opacity:.7; margin-top:8px}
+    .title{font-weight:800; margin:0 0 8px}
+
+    /* Modal */
+    .modal-backdrop{
+      position:fixed; inset:0; background:rgba(0,0,0,.55);
+      display:none; align-items:center; justify-content:center; padding:16px; z-index:9999;
+    }
+    .modal{
+      width:min(560px, 100%); background:#fff; border-radius:16px; padding:14px;
+      box-shadow:0 14px 40px rgba(0,0,0,.25);
+    }
+    .modal h3{margin:0 0 10px}
+    .modal .actions{display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; margin-top:12px}
+    #qrBox{display:flex; align-items:center; justify-content:center; padding:10px; background:#fafafa; border:1px solid #eee; border-radius:12px}
+    #qrStatus{font-size:12px; opacity:.75; margin-top:10px}
+    #reader{width:100%;}
+    video{width:100%; border-radius:12px}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+  </style>
+</head>
+<body>
+<header>Controle de Marmitas</header>
+
+<main>
+  <div class="card">
+    <p class="title">Cadastrar pessoa</p>
+    <div class="row">
+      <div class="grow">
+        <label>Nome</label>
+        <input id="nome" placeholder="Ex: Maria Silva" />
+      </div>
+      <div class="small">
+        <label>Código</label>
+        <input id="codigo" placeholder="Ex: 0123" />
+      </div>
+      <div class="small">
+        <label>Nº de marmitas</label>
+        <input id="qtd" type="number" min="1" step="1" value="1" />
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnAdd">Salvar cadastro</button>
+      <button class="secondary" id="btnLimpar">Limpar campos</button>
+    </div>
+    <div class="hint">Dica: o código pode ser qualquer coisa (número/letra). Evite repetir.</div>
+  </div>
+
+  <div class="card">
+    <p class="title">Registrar retirada (hoje)</p>
+    <div class="row">
+      <div class="grow">
+        <label>Buscar por Nome ou Código</label>
+        <input id="busca" placeholder="Digite nome ou código..." />
+      </div>
+      <div class="small">
+        <label>Data do dia</label>
+        <input id="dia" readonly />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button id="btnConsultar">Consultar retiradas do dia</button>
+      <button class="danger" id="btnNovoDia">Novo dia (zerar retiradas)</button>
+      <button class="secondary" id="btnExportar">Exportar lista (01;Nome;03)</button>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button class="secondary" id="btnQrExport">Exportar backup via QR</button>
+      <button class="secondary" id="btnQrImport">Importar backup via QR (câmera)</button>
+    </div>
+
+    <div class="hint muted" id="status"></div>
+  </div>
+
+  <div class="card">
+    <p class="title">Pessoas cadastradas</p>
+    <ul class="list" id="lista"></ul>
+    <div class="hint muted">Tudo fica salvo no seu celular/navegador (LocalStorage).</div>
+  </div>
+
+  <div class="card" id="painelRetiradas" style="display:none">
+    <p class="title">Retiradas do dia</p>
+    <ul class="list" id="listaRetiradas"></ul>
+  </div>
+</main>
+
+<!-- Modal QR -->
+<div class="modal-backdrop" id="qrModal">
+  <div class="modal">
+    <h3 id="qrTitle">QR</h3>
+
+    <div id="qrExportArea" style="display:none">
+      <div id="qrBox"><div id="qrcode"></div></div>
+      <div id="qrStatus"></div>
+
+      <div class="row" style="margin-top:10px">
+        <button class="secondary" id="btnPrevQr">◀ Anterior</button>
+        <button class="secondary" id="btnNextQr">Próximo ▶</button>
+      </div>
+
+      <div class="hint">
+        Abra o app no outro celular → <strong>Importar backup via QR</strong> e escaneie <strong>todos</strong> os QR na ordem.
+      </div>
+    </div>
+
+    <div id="qrImportArea" style="display:none">
+      <div class="hint">
+        Aponte a câmera para o QR. Se o backup tiver várias partes, escaneie todas.
+      </div>
+      <div id="reader" style="margin-top:10px"></div>
+      <div class="hint mono" id="importProgress"></div>
+    </div>
+
+    <div class="actions">
+      <button class="secondary" id="btnCloseQr">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- libs (CDN) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.10/html5-qrcode.min.js"></script>
+
+<script>
+  // ---------- Storage ----------
+  const KEY = "marmitas_app_v1";
+  const load = () => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY)) || { pessoas: [], retiradas: {}, diaAtual: todayKey() };
+    } catch { return { pessoas: [], retiradas: {}, diaAtual: todayKey() }; }
+  };
+  const save = (data) => localStorage.setItem(KEY, JSON.stringify(data));
+
+  // ---------- Helpers ----------
+  function pad2(n){ return String(n).padStart(2,"0"); }
+  function todayKey(){
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+  }
+  function norm(s){ return (s||"").toString().trim().toLowerCase(); }
+  function setStatus(msg){ document.getElementById("status").textContent = msg || ""; }
+
+  // ---------- State ----------
+  let state = load();
+  if (!state.diaAtual) state.diaAtual = todayKey();
+  document.getElementById("dia").value = state.diaAtual;
+
+  // ---------- UI render ----------
+  function render(){
+    const ul = document.getElementById("lista");
+    ul.innerHTML = "";
+
+    const q = norm(document.getElementById("busca").value);
+    const pessoas = [...state.pessoas].sort((a,b)=> (a.nome.localeCompare(b.nome, "pt-BR")));
+
+    const filtradas = q
+      ? pessoas.filter(p => norm(p.nome).includes(q) || norm(p.codigo).includes(q))
+      : pessoas;
+
+    if (filtradas.length === 0){
+      ul.innerHTML = `<li class="item"><span class="muted">Nenhuma pessoa encontrada.</span></li>`;
+    } else {
+      filtradas.forEach(p => {
+        const retirouHoje = !!(state.retiradas[state.diaAtual] && state.retiradas[state.diaAtual][p.id]);
+        const li = document.createElement("li");
+        li.className = "item";
+
+        const left = document.createElement("div");
+        left.innerHTML = `
+          <div><strong>${p.nome}</strong> <span class="pill">cód: ${p.codigo}</span> <span class="pill">marmitas: ${p.qtd}</span></div>
+          <div class="hint muted">${retirouHoje ? "✅ Já retirou hoje" : "— Não retirou hoje"}</div>
+        `;
+
+        const right = document.createElement("div");
+        right.className = "right";
+
+        const btn = document.createElement("button");
+        btn.textContent = retirouHoje ? "Desfazer retirada" : "Marcar retirada";
+        btn.className = retirouHoje ? "secondary" : "";
+        btn.onclick = () => toggleRetirada(p.id);
+
+        const del = document.createElement("button");
+        del.textContent = "Excluir";
+        del.className = "danger";
+        del.onclick = () => excluirPessoa(p.id);
+
+        right.appendChild(btn);
+        right.appendChild(del);
+
+        li.appendChild(left);
+        li.appendChild(right);
+        ul.appendChild(li);
+      });
+    }
+
+    renderRetiradas();
+  }
+
+  function renderRetiradas(){
+    const painel = document.getElementById("painelRetiradas");
+    const ul = document.getElementById("listaRetiradas");
+    ul.innerHTML = "";
+
+    const mapHoje = state.retiradas[state.diaAtual] || {};
+    const ids = Object.keys(mapHoje);
+
+    if (painel.style.display !== "none"){
+      if (ids.length === 0){
+        ul.innerHTML = `<li class="item"><span class="muted">Ninguém retirou ainda hoje.</span></li>`;
+      } else {
+        const itens = ids
+          .map(id => state.pessoas.find(p => p.id === id))
+          .filter(Boolean)
+          .sort((a,b)=> a.nome.localeCompare(b.nome, "pt-BR"));
+
+        itens.forEach(p => {
+          const li = document.createElement("li");
+          li.className = "item";
+          li.innerHTML = `
+            <div><strong>${p.nome}</strong> <span class="pill">cód: ${p.codigo}</span></div>
+            <div class="pill ok">marmitas: ${p.qtd}</div>
+          `;
+          ul.appendChild(li);
+        });
+      }
+    }
+  }
+
+  // ---------- Actions ----------
+  function addPessoa(){
+    const nome = document.getElementById("nome").value.trim();
+    const codigo = document.getElementById("codigo").value.trim();
+    const qtd = parseInt(document.getElementById("qtd").value, 10);
+
+    if (!nome || !codigo || !qtd || qtd < 1){
+      setStatus("Preencha Nome, Código e Nº de marmitas (mínimo 1).");
+      return;
+    }
+
+    const existeCodigo = state.pessoas.some(p => norm(p.codigo) === norm(codigo));
+    if (existeCodigo){
+      setStatus("Esse código já existe. Use outro.");
+      return;
+    }
+
+    const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+    state.pessoas.push({ id, nome, codigo, qtd });
+    save(state);
+
+    document.getElementById("nome").value = "";
+    document.getElementById("codigo").value = "";
+    document.getElementById("qtd").value = "1";
+    setStatus("Cadastro salvo!");
+    render();
+  }
+
+  function excluirPessoa(id){
+    if (!confirm("Tem certeza que deseja excluir essa pessoa?")) return;
+
+    state.pessoas = state.pessoas.filter(p => p.id !== id);
+
+    for (const dia in (state.retiradas || {})){
+      if (state.retiradas[dia] && state.retiradas[dia][id]){
+        delete state.retiradas[dia][id];
+      }
+    }
+    save(state);
+    setStatus("Pessoa excluída.");
+    render();
+  }
+
+  function toggleRetirada(id){
+    if (!state.retiradas[state.diaAtual]) state.retiradas[state.diaAtual] = {};
+    if (state.retiradas[state.diaAtual][id]){
+      delete state.retiradas[state.diaAtual][id];
+      setStatus("Retirada desfeita.");
+    } else {
+      state.retiradas[state.diaAtual][id] = { ts: Date.now() };
+      setStatus("Retirada registrada!");
+    }
+    save(state);
+    render();
+  }
+
+  function consultarRetiradas(){
+    document.getElementById("painelRetiradas").style.display = "block";
+    setStatus("Mostrando retiradas do dia.");
+    renderRetiradas();
+  }
+
+  function novoDia(){
+    if (!confirm("Isso vai zerar as retiradas do dia atual (cadastros permanecem). Continuar?")) return;
+
+    state.diaAtual = todayKey();
+    document.getElementById("dia").value = state.diaAtual;
+
+    state.retiradas[state.diaAtual] = {};
+    save(state);
+
+    setStatus("Novo dia iniciado. Retiradas zeradas.");
+    render();
+  }
+
+  async function exportarLista(){
+    const mapHoje = state.retiradas[state.diaAtual] || {};
+    const ids = Object.keys(mapHoje);
+
+    const itens = ids
+      .map(id => state.pessoas.find(p => p.id === id))
+      .filter(Boolean)
+      .sort((a,b)=> a.nome.localeCompare(b.nome, "pt-BR"));
+
+    const linhas = itens.map((p, idx) => `${String(idx+1).padStart(2,"0")};${p.nome};${String(p.qtd).padStart(2,"0")}`);
+    const texto = linhas.join("\n") || "(vazio)";
+
+    try{
+      await navigator.clipboard.writeText(texto);
+      setStatus("Lista copiada para a área de transferência!");
+    } catch {
+      window.prompt("Copie a lista:", texto);
+      setStatus("Lista pronta para copiar.");
+    }
+  }
+
+  // ---------- QR BACKUP (EXPORT/IMPORT) ----------
+  // Compacta JSON -> deflate -> base64. Depois divide em partes se ficar grande.
+  function toBase64(u8){
+    let s = "";
+    for (let i=0;i<u8.length;i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+  function fromBase64(b64){
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  const QR_PREFIX = "MARMITASV1";      // marca do nosso backup
+  const CHUNK_SIZE = 800;             // tamanho do pedaço (caract.) -> seguro para QR
+  let exportChunks = [];
+  let exportIndex = 0;
+
+  // Modal helpers
+  const modal = document.getElementById("qrModal");
+  const exportArea = document.getElementById("qrExportArea");
+  const importArea = document.getElementById("qrImportArea");
+  const qrTitle = document.getElementById("qrTitle");
+  const qrStatus = document.getElementById("qrStatus");
+  const qrcodeEl = document.getElementById("qrcode");
+  const btnPrevQr = document.getElementById("btnPrevQr");
+  const btnNextQr = document.getElementById("btnNextQr");
+  const importProgress = document.getElementById("importProgress");
+
+  function openModal(mode){
+    modal.style.display = "flex";
+    if (mode === "export"){
+      qrTitle.textContent = "Exportar backup via QR";
+      exportArea.style.display = "block";
+      importArea.style.display = "none";
+    } else {
+      qrTitle.textContent = "Importar backup via QR (câmera)";
+      exportArea.style.display = "none";
+      importArea.style.display = "block";
+    }
+  }
+  function closeModal(){
+    modal.style.display = "none";
+    exportArea.style.display = "none";
+    importArea.style.display = "none";
+    stopScanner();
+    qrcodeEl.innerHTML = "";
+    qrStatus.textContent = "";
+    importProgress.textContent = "";
+  }
+
+  function buildBackupPayload(){
+    const json = JSON.stringify(state);
+    const deflated = window.pako.deflate(json);
+    const b64 = toBase64(deflated);
+
+    // divide em partes
+    const chunks = [];
+    for (let i=0; i<b64.length; i += CHUNK_SIZE){
+      chunks.push(b64.slice(i, i+CHUNK_SIZE));
+    }
+    return chunks;
+  }
+
+  function makeQrText(partIndex, totalParts, chunk){
+    // Formato: MARMITASV1|2/5|<chunk>
+    return `${QR_PREFIX}|${partIndex+1}/${totalParts}|${chunk}`;
+  }
+
+  function renderExportQr(){
+    const total = exportChunks.length;
+    const chunk = exportChunks[exportIndex];
+    const text = makeQrText(exportIndex, total, chunk);
+
+    // limpa e gera QR
+    qrcodeEl.innerHTML = "";
+    new QRCode(qrcodeEl, {
+      text,
+      width: 280,
+      height: 280,
+      correctLevel: QRCode.CorrectLevel.M
+    });
+
+    qrStatus.textContent = `Parte ${exportIndex+1} de ${total} (escaneie todas)`;
+    btnPrevQr.disabled = exportIndex === 0;
+    btnNextQr.disabled = exportIndex === total - 1;
+  }
+
+  function startExportQr(){
+    exportChunks = buildBackupPayload();
+    exportIndex = 0;
+    openModal("export");
+    renderExportQr();
+  }
+
+  // IMPORT via câmera (junta as partes)
+  let scanner = null;
+  const received = new Map(); // partNumber -> chunk
+  let expectedTotal = null;
+
+  function parseQrText(text){
+    // MARMITASV1|2/5|xxxxx
+    const parts = String(text || "").split("|");
+    if (parts.length < 3) return null;
+    if (parts[0] !== QR_PREFIX) return null;
+
+    const frac = parts[1]; // "2/5"
+    const [pStr, tStr] = frac.split("/");
+    const part = parseInt(pStr, 10);
+    const total = parseInt(tStr, 10);
+    if (!part || !total || total < 1 || part < 1 || part > total) return null;
+
+    const chunk = parts.slice(2).join("|");
+    return { part, total, chunk };
+  }
+
+  function updateImportProgress(){
+    const got = received.size;
+    const total = expectedTotal || "?";
+    importProgress.textContent = `Recebido: ${got}/${total} partes`;
+  }
+
+  function tryAssembleAndImport(){
+    if (!expectedTotal) return false;
+    if (received.size !== expectedTotal) return false;
+
+    // monta base64 na ordem
+    let b64 = "";
+    for (let i=1; i<=expectedTotal; i++){
+      const c = received.get(i);
+      if (!c) return false;
+      b64 += c;
+    }
+
+    try{
+      const u8 = fromBase64(b64);
+      const json = window.pako.inflate(u8, { to: "string" });
+      const parsed = JSON.parse(json);
+
+      // valida mínimo
+      if (!parsed || !Array.isArray(parsed.pessoas) || typeof parsed.retiradas !== "object"){
+        alert("Backup inválido.");
+        return false;
+      }
+
+      state = parsed;
+      if (!state.diaAtual) state.diaAtual = todayKey();
+      document.getElementById("dia").value = state.diaAtual;
+
+      save(state);
+      setStatus("✅ Backup importado com sucesso!");
+      render();
+
+      // limpa import
+      received.clear();
+      expectedTotal = null;
+      updateImportProgress();
+      closeModal();
+      return true;
+    } catch (e){
+      alert("Não consegui importar. Talvez tenha faltado alguma parte do QR ou o backup esteja corrompido.");
+      return false;
+    }
+  }
+
+  function startScanner(){
+    received.clear();
+    expectedTotal = null;
+    updateImportProgress();
+
+    openModal("import");
+
+    scanner = new Html5Qrcode("reader");
+    const config = { fps: 10, qrbox: 250 };
+
+    scanner.start(
+      { facingMode: "environment" },
+      config,
+      (decodedText) => {
+        const data = parseQrText(decodedText);
+        if (!data) return;
+
+        if (expectedTotal == null) expectedTotal = data.total;
+        if (data.total !== expectedTotal){
+          // Se o usuário escaneou QR de outro backup
+          return;
+        }
+
+        if (!received.has(data.part)){
+          received.set(data.part, data.chunk);
+          updateImportProgress();
+
+          // vibra se tiver suporte
+          if (navigator.vibrate) navigator.vibrate(80);
+        }
+
+        // tenta finalizar
+        tryAssembleAndImport();
+      },
+      () => {}
+    ).catch(() => {
+      alert("Não consegui acessar a câmera. Abra pelo link HTTPS e permita a câmera.");
+      closeModal();
+    });
+  }
+
+  function stopScanner(){
+    if (scanner){
+      scanner.stop().catch(()=>{}).finally(()=>{ scanner = null; });
+    }
+    const reader = document.getElementById("reader");
+    if (reader) reader.innerHTML = "";
+  }
+
+  // ---------- Events ----------
+  document.getElementById("btnAdd").onclick = addPessoa;
+  document.getElementById("btnLimpar").onclick = () => {
+    document.getElementById("nome").value = "";
+    document.getElementById("codigo").value = "";
+    document.getElementById("qtd").value = "1";
+    setStatus("");
+  };
+  document.getElementById("btnConsultar").onclick = consultarRetiradas;
+  document.getElementById("btnNovoDia").onclick = novoDia;
+  document.getElementById("btnExportar").onclick = exportarLista;
+  document.getElementById("busca").addEventListener("input", () => render());
+
+  // QR buttons
+  document.getElementById("btnQrExport").onclick = startExportQr;
+  document.getElementById("btnQrImport").onclick = startScanner;
+  document.getElementById("btnCloseQr").onclick = closeModal;
+
+  btnPrevQr.onclick = () => { if (exportIndex > 0) { exportIndex--; renderExportQr(); } };
+  btnNextQr.onclick = () => { if (exportIndex < exportChunks.length-1) { exportIndex++; renderExportQr(); } };
+
+  // close modal clicking outside (optional)
+  document.getElementById("qrModal").addEventListener("click", (e) => {
+    if (e.target.id === "qrModal") closeModal();
+  });
+
+  // first render
+  render();
+</script>
+</body>
+</html>
