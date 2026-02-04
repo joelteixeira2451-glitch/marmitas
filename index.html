@@ -11,9 +11,15 @@
     .card{background:#fff; border-radius:14px; padding:14px; box-shadow:0 6px 20px rgba(0,0,0,.06); margin-bottom:12px}
     .row{display:flex; gap:10px; flex-wrap:wrap}
     label{font-size:12px; opacity:.8; display:block; margin-bottom:4px}
-    input, button, select{font:inherit}
-    input, select{width:100%; padding:10px 12px; border-radius:10px; border:1px solid #ddd; background:#fff;}
-    button{border:0; border-radius:12px; padding:10px 12px; background:#111; color:#fff; cursor:pointer;}
+    input, button, select, textarea{font:inherit}
+    input, select, textarea{
+      width:100%; padding:10px 12px; border-radius:10px; border:1px solid #ddd; background:#fff;
+      box-sizing:border-box;
+    }
+    textarea{resize:vertical}
+    button{
+      border:0; border-radius:12px; padding:10px 12px; background:#111; color:#fff; cursor:pointer;
+    }
     button.secondary{background:#e9e9e9; color:#111}
     button.danger{background:#b00020}
     button:disabled{opacity:.5; cursor:not-allowed}
@@ -21,13 +27,19 @@
     .small{flex:1 1 120px}
     .muted{opacity:.7}
     .list{margin:0; padding:0; list-style:none}
-    .item{display:flex; justify-content:space-between; align-items:center; border-top:1px solid #eee; padding:10px 2px; gap:10px;}
+    .item{
+      display:flex; justify-content:space-between; align-items:center;
+      border-top:1px solid #eee; padding:10px 2px;
+      gap:10px;
+    }
     .item:first-child{border-top:0}
     .pill{font-size:12px; padding:4px 10px; border-radius:999px; background:#efefef}
     .ok{background:#d7f7df}
+    .warn{background:#ffe6c7}
     .right{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
     .hint{font-size:12px; opacity:.7; margin-top:8px}
     .title{font-weight:800; margin:0 0 8px}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
 
     /* Modal */
     .modal-backdrop{
@@ -44,7 +56,6 @@
     #qrStatus{font-size:12px; opacity:.75; margin-top:10px}
     #reader{width:100%;}
     video{width:100%; border-radius:12px}
-    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
   </style>
 </head>
 <body>
@@ -72,6 +83,23 @@
       <button class="secondary" id="btnLimpar">Limpar campos</button>
     </div>
     <div class="hint">Dica: o código pode ser qualquer coisa (número/letra). Evite repetir.</div>
+  </div>
+
+  <div class="card">
+    <p class="title">Cadastro em lote</p>
+    <label>Colar lista (1 por linha) — formato: Nome;Código;Qtd</label>
+    <textarea id="lote" rows="7" placeholder="Ex:
+Maria Silva;001;1
+João Souza;002;2
+Ana Paula;A03;1"></textarea>
+
+    <div class="row" style="margin-top:10px">
+      <button id="btnLote">Cadastrar lista</button>
+      <button class="secondary" id="btnLoteExemplo">Colocar exemplo</button>
+      <button class="secondary" id="btnLoteLimpar">Limpar lista</button>
+    </div>
+
+    <div class="hint muted" id="loteStatus"></div>
   </div>
 
   <div class="card">
@@ -128,7 +156,7 @@
       </div>
 
       <div class="hint">
-        Abra o app no outro celular → <strong>Importar backup via QR</strong> e escaneie <strong>todos</strong> os QR na ordem.
+        No outro celular: <strong>Importar backup via QR</strong> e escaneie <strong>todas</strong> as partes na ordem.
       </div>
     </div>
 
@@ -168,7 +196,19 @@
     return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
   }
   function norm(s){ return (s||"").toString().trim().toLowerCase(); }
+
+  // Busca ignorando acentos (Joao encontra João)
+  function normNoAccents(s){
+    return (s||"")
+      .toString()
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
   function setStatus(msg){ document.getElementById("status").textContent = msg || ""; }
+  function setLoteStatus(msg){ document.getElementById("loteStatus").textContent = msg || ""; }
 
   // ---------- State ----------
   let state = load();
@@ -180,11 +220,17 @@
     const ul = document.getElementById("lista");
     ul.innerHTML = "";
 
-    const q = norm(document.getElementById("busca").value);
+    const qRaw = document.getElementById("busca").value || "";
+    const q = normNoAccents(qRaw);
+
     const pessoas = [...state.pessoas].sort((a,b)=> (a.nome.localeCompare(b.nome, "pt-BR")));
 
     const filtradas = q
-      ? pessoas.filter(p => norm(p.nome).includes(q) || norm(p.codigo).includes(q))
+      ? pessoas.filter(p => {
+          const nome = normNoAccents(p.nome);
+          const codigo = normNoAccents(p.codigo);
+          return nome.includes(q) || codigo.includes(q);
+        })
       : pessoas;
 
     if (filtradas.length === 0){
@@ -256,7 +302,7 @@
     }
   }
 
-  // ---------- Actions ----------
+  // ---------- Actions (cadastro 1) ----------
   function addPessoa(){
     const nome = document.getElementById("nome").value.trim();
     const codigo = document.getElementById("codigo").value.trim();
@@ -267,7 +313,7 @@
       return;
     }
 
-    const existeCodigo = state.pessoas.some(p => norm(p.codigo) === norm(codigo));
+    const existeCodigo = state.pessoas.some(p => normNoAccents(p.codigo) === normNoAccents(codigo));
     if (existeCodigo){
       setStatus("Esse código já existe. Use outro.");
       return;
@@ -282,6 +328,59 @@
     document.getElementById("qtd").value = "1";
     setStatus("Cadastro salvo!");
     render();
+  }
+
+  // ---------- Cadastro em lote ----------
+  function addLote(){
+    const raw = (document.getElementById("lote").value || "").trim();
+    if (!raw){
+      setLoteStatus("Cole a lista antes de cadastrar.");
+      return;
+    }
+
+    const linhas = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+    let adicionados = 0;
+    let repetidos = 0;
+    let invalidos = 0;
+
+    const codigosExistentes = new Set(state.pessoas.map(p => normNoAccents(p.codigo)));
+
+    for (const linha of linhas){
+      // aceita ; ou , (ex: Nome;Codigo;Qtd) ou (Nome,Codigo,Qtd)
+      const parts = linha.split(/[;,]/).map(p => p.trim());
+
+      if (parts.length < 2){
+        invalidos++;
+        continue;
+      }
+
+      const nome = parts[0] || "";
+      const codigo = parts[1] || "";
+      const qtd = parts[2] ? parseInt(parts[2], 10) : 1;
+
+      if (!nome || !codigo || !qtd || qtd < 1){
+        invalidos++;
+        continue;
+      }
+
+      const codNorm = normNoAccents(codigo);
+      if (codigosExistentes.has(codNorm)){
+        repetidos++;
+        continue;
+      }
+
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+      state.pessoas.push({ id, nome, codigo, qtd });
+      codigosExistentes.add(codNorm);
+      adicionados++;
+    }
+
+    save(state);
+    render();
+
+    setLoteStatus(`✅ Adicionados: ${adicionados} | Repetidos (código já existia): ${repetidos} | Inválidos: ${invalidos}`);
+    setStatus(`Cadastro em lote concluído. Adicionados: ${adicionados}`);
   }
 
   function excluirPessoa(id){
@@ -366,12 +465,11 @@
     return u8;
   }
 
-  const QR_PREFIX = "MARMITASV1";      // marca do nosso backup
-  const CHUNK_SIZE = 800;             // tamanho do pedaço (caract.) -> seguro para QR
+  const QR_PREFIX = "MARMITASV1";
+  const CHUNK_SIZE = 800;
   let exportChunks = [];
   let exportIndex = 0;
 
-  // Modal helpers
   const modal = document.getElementById("qrModal");
   const exportArea = document.getElementById("qrExportArea");
   const importArea = document.getElementById("qrImportArea");
@@ -409,7 +507,6 @@
     const deflated = window.pako.deflate(json);
     const b64 = toBase64(deflated);
 
-    // divide em partes
     const chunks = [];
     for (let i=0; i<b64.length; i += CHUNK_SIZE){
       chunks.push(b64.slice(i, i+CHUNK_SIZE));
@@ -418,7 +515,6 @@
   }
 
   function makeQrText(partIndex, totalParts, chunk){
-    // Formato: MARMITASV1|2/5|<chunk>
     return `${QR_PREFIX}|${partIndex+1}/${totalParts}|${chunk}`;
   }
 
@@ -427,7 +523,6 @@
     const chunk = exportChunks[exportIndex];
     const text = makeQrText(exportIndex, total, chunk);
 
-    // limpa e gera QR
     qrcodeEl.innerHTML = "";
     new QRCode(qrcodeEl, {
       text,
@@ -454,12 +549,11 @@
   let expectedTotal = null;
 
   function parseQrText(text){
-    // MARMITASV1|2/5|xxxxx
     const parts = String(text || "").split("|");
     if (parts.length < 3) return null;
     if (parts[0] !== QR_PREFIX) return null;
 
-    const frac = parts[1]; // "2/5"
+    const frac = parts[1];
     const [pStr, tStr] = frac.split("/");
     const part = parseInt(pStr, 10);
     const total = parseInt(tStr, 10);
@@ -479,7 +573,6 @@
     if (!expectedTotal) return false;
     if (received.size !== expectedTotal) return false;
 
-    // monta base64 na ordem
     let b64 = "";
     for (let i=1; i<=expectedTotal; i++){
       const c = received.get(i);
@@ -492,7 +585,6 @@
       const json = window.pako.inflate(u8, { to: "string" });
       const parsed = JSON.parse(json);
 
-      // valida mínimo
       if (!parsed || !Array.isArray(parsed.pessoas) || typeof parsed.retiradas !== "object"){
         alert("Backup inválido.");
         return false;
@@ -506,7 +598,6 @@
       setStatus("✅ Backup importado com sucesso!");
       render();
 
-      // limpa import
       received.clear();
       expectedTotal = null;
       updateImportProgress();
@@ -536,25 +627,19 @@
         if (!data) return;
 
         if (expectedTotal == null) expectedTotal = data.total;
-        if (data.total !== expectedTotal){
-          // Se o usuário escaneou QR de outro backup
-          return;
-        }
+        if (data.total !== expectedTotal) return;
 
         if (!received.has(data.part)){
           received.set(data.part, data.chunk);
           updateImportProgress();
-
-          // vibra se tiver suporte
           if (navigator.vibrate) navigator.vibrate(80);
         }
 
-        // tenta finalizar
         tryAssembleAndImport();
       },
       () => {}
     ).catch(() => {
-      alert("Não consegui acessar a câmera. Abra pelo link HTTPS e permita a câmera.");
+      alert("Não consegui acessar a câmera. Abra pelo link HTTPS (GitHub Pages) e permita a câmera.");
       closeModal();
     });
   }
@@ -578,9 +663,25 @@
   document.getElementById("btnConsultar").onclick = consultarRetiradas;
   document.getElementById("btnNovoDia").onclick = novoDia;
   document.getElementById("btnExportar").onclick = exportarLista;
+
+  // Busca por nome ou código (já filtra os dois)
   document.getElementById("busca").addEventListener("input", () => render());
 
-  // QR buttons
+  // Lote
+  document.getElementById("btnLote").onclick = addLote;
+  document.getElementById("btnLoteExemplo").onclick = () => {
+    document.getElementById("lote").value =
+`Maria Silva;001;1
+João Souza;002;2
+Ana Paula;A03;1`;
+    setLoteStatus("Exemplo colocado. Você pode editar e clicar em Cadastrar lista.");
+  };
+  document.getElementById("btnLoteLimpar").onclick = () => {
+    document.getElementById("lote").value = "";
+    setLoteStatus("");
+  };
+
+  // QR
   document.getElementById("btnQrExport").onclick = startExportQr;
   document.getElementById("btnQrImport").onclick = startScanner;
   document.getElementById("btnCloseQr").onclick = closeModal;
@@ -588,7 +689,6 @@
   btnPrevQr.onclick = () => { if (exportIndex > 0) { exportIndex--; renderExportQr(); } };
   btnNextQr.onclick = () => { if (exportIndex < exportChunks.length-1) { exportIndex++; renderExportQr(); } };
 
-  // close modal clicking outside (optional)
   document.getElementById("qrModal").addEventListener("click", (e) => {
     if (e.target.id === "qrModal") closeModal();
   });
